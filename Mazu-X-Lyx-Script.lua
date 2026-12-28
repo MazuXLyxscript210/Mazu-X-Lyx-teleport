@@ -61,7 +61,7 @@ local function loadSettings()
     return true
 end
 
-loadSettings() -- im lặng nạp cài đặt cũ nếu có, trước khi dựng UI
+loadSettings()
 
 -- Load WindUI
 local ok, WindUI = pcall(function()
@@ -146,26 +146,50 @@ end
 local EFFECT_CLASSES = { "ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles" }
 
 local function fixLagOnce()
+    local n = 0
+
     pcall(function()
         local clouds = Lighting:FindFirstChildWhichIsA("Clouds")
-        if clouds then clouds:Destroy() end
+        if clouds then clouds:Destroy() n += 1 end
     end)
     pcall(function()
         local sky = Lighting:FindFirstChildWhichIsA("Sky")
-        if sky then sky:Destroy() end
+        if sky then sky:Destroy() n += 1 end
     end)
+
     for _, v in ipairs(Lighting:GetChildren()) do
-        if v:IsA("PostEffect") then pcall(v.Destroy, v) end
+        if v:IsA("PostEffect") then pcall(v.Destroy, v) n += 1 end
     end
+
+    pcall(function() Lighting.GlobalShadows = false end)
+    pcall(function() Lighting.Technology = Enum.Technology.Compatibility end)
+
+    pcall(function()
+        local gs = UserSettings():GetService("UserGameSettings")
+        gs.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel1
+    end)
+
     pcall(function() workspace.Terrain.Decoration = false end)
-    local n = 0
+
     for _, d in ipairs(workspace:GetDescendants()) do
         if table.find(EFFECT_CLASSES, d.ClassName) then
             pcall(d.Destroy, d)
             n += 1
         end
     end
-    note("Fix Lag", "Đã dọn " .. n .. " hiệu ứng, xoá mây/bầu trời tuỳ chỉnh")
+
+    note("Fix Lag", "Đã dọn " .. n .. " thứ, tắt bóng đổ + hạ chất lượng đồ hoạ")
+end
+
+local function stripDecals()
+    local n = 0
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d:IsA("Decal") or d:IsA("Texture") then
+            pcall(d.Destroy, d)
+            n += 1
+        end
+    end
+    note("Fix Lag", "Đã xoá " .. n .. " decal/texture")
 end
 
 local cleanConn = nil
@@ -267,6 +291,7 @@ L:Toggle({
     Title = "Tự động dọn hiệu ứng mới (particle/trail/beam...)",
     Value = S.AutoClean, Callback = setAutoClean,
 })
+L:Button({ Title = "Xoá decal/texture (đỡ load hình, UI có thể mất icon)", Callback = stripDecals })
 if S.AutoClean then setAutoClean(true) end
 
 local J = Window:Tab({ Title = "Server", Icon = "server" })
