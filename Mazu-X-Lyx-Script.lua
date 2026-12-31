@@ -58,7 +58,75 @@ local function loadSettings()
     return true
 end
 
+-- ===== Key System =====
+local KeyConfig = {
+    PermanentKey = "dangcotuvkl",
+    WeeklyKeyUrl = "https://layma.net/LxcJgtDjk",
+}
+
+local function norm(s)
+    return (tostring(s or ""):lower():gsub("%s+", ""))
+end
+
+local function extractKey(raw)
+    if type(raw) ~= "string" then return nil end
+    local best
+    for line in raw:gmatch("[^\r\n]+") do
+        local trimmed = line:match("^%s*(.-)%s*$")
+        if trimmed:match("^[%w_%-]+$") and #trimmed >= 4 and #trimmed <= 64 then
+            if not best or #trimmed < #best then best = trimmed end
+        end
+    end
+    return best
+end
+
+local function fetchWeeklyKey()
+    local good, raw = pcall(function() return game:HttpGet(KeyConfig.WeeklyKeyUrl) end)
+    if not good then return nil, "Không tải được trang key: " .. tostring(raw) end
+    local key = extractKey(raw)
+    if not key then return nil, "Không tìm thấy key trong trang" end
+    return key
+end
+
+local function checkKey(input)
+    local n = norm(input)
+    if n == norm(KeyConfig.PermanentKey) then return true end
+    local weekly, err = fetchWeeklyKey()
+    if not weekly then return false, err end
+    if n == norm(weekly) then return true end
+    return false, "Key sai"
+end
+
 loadSettings()
+
+local KeyOk, KeyWin = pcall(function()
+    return loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+end)
+if not KeyOk or type(KeyWin) ~= "table" then
+    return warn("[TPPlayer] Không tải được WindUI (màn key): " .. tostring(KeyWin))
+end
+
+local KeyWindow = KeyWin:CreateWindow({ Title = "TP Player | made by dang cuto", Icon = "key", Theme = "Dark" })
+local KeyTab = KeyWindow:Tab({ Title = "Nhập Key", Icon = "key" })
+local keyInput = ""
+KeyTab:Paragraph({ Title = "Nhập key để dùng script", Desc = "Key vĩnh viễn hoặc key tuần" })
+KeyTab:Input({ Title = "Key", Value = "", Placeholder = "nhập key...", Callback = function(v) keyInput = v end })
+KeyTab:Button({
+    Title = "Xác nhận",
+    Callback = function()
+        local ok, err = checkKey(keyInput)
+        if ok then
+            pcall(KeyWin.Notify, KeyWin, { Title = "Key", Content = "Đúng key, đang mở script...", Duration = 2 })
+            task.wait(0.5)
+            pcall(KeyWindow.Destroy, KeyWindow)
+            _G.TPPlayer_KeyVerified = true
+        else
+            pcall(KeyWin.Notify, KeyWin, { Title = "Key", Content = err or "Key sai", Duration = 3 })
+        end
+    end,
+})
+
+repeat task.wait(0.2) until _G.TPPlayer_KeyVerified
 
 local ok, WindUI = pcall(function()
     return loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
@@ -135,7 +203,6 @@ local function playerList()
     return values, map
 end
 
--- ===== fix lag: gộp 1 công tắc, save/restore được =====
 local Original = setmetatable({}, { __mode = "k" })
 
 local function saveProp(obj, prop)
